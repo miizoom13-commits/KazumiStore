@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Admin Pesanan</title>
+<style>
+:root{--bg:#0e1116;--card:#171c24;--line:#2a3140;--tx:#eef1f6;--mut:#8f9aae;--ac:#22c55e;--acx:#06210f}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6fa;--card:#fff;--line:#d9dfe9;--tx:#141a24;--mut:#5d6879;--ac:#16a34a;--acx:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.w{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+input,select{width:100%;background:var(--bg);color:var(--tx);border:1.5px solid var(--line);border-radius:10px;padding:10px;font:inherit;margin-top:8px}
+.btn{border:0;border-radius:10px;background:var(--ac);color:var(--acx);font:700 15px system-ui;padding:11px 16px;cursor:pointer;margin-top:10px}
+.btn.g{background:transparent;color:var(--tx);border:1.5px solid var(--line)}
+.top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.m{color:var(--mut);font-size:13px;word-break:break-all}
+.row{display:flex;justify-content:space-between;gap:10px}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px}
+#err{color:#ef4444;font-size:14px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>🔐 Admin Pesanan</h1>
+<div id="login" class="card">
+<input id="em" type="email" placeholder="Email admin" autocomplete="username">
+<input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+<button class="btn" id="in">Masuk</button><div id="err"></div>
+</div>
+<div id="app" hidden>
+<div class="top"><div class="m" id="who"></div><div><button class="btn g" id="rf">Muat ulang</button> <button class="btn g" id="out">Keluar</button></div></div>
+<select id="flt"><option value="">Semua status</option><option>pending</option><option>paid</option><option>processing</option><option>done</option><option>failed</option><option>cancelled</option></select>
+<div id="list"></div>
+</div>
+</div>
+<script>
+// ===== ISI BAGIAN INI (sama dengan index.html) =====
+var SUPABASE_URL="https://iamfiuwtppklmyeuqhqp.supabase.co";
+var SUPABASE_KEY="sb_publishable_Rj0MzOVlJMmjMAg0w0LNOw_zsCls3xj";
+// ===================================================
+var $=function(i){return document.getElementById(i)},TOKEN=null;
+var ST=["pending","paid","processing","done","failed","cancelled"];
+var rp=function(x){return"Rp"+Number(x).toLocaleString("id-ID")};
+function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML}
+function hd(){return{apikey:SUPABASE_KEY,Authorization:"Bearer "+TOKEN,"Content-Type":"application/json"}}
+$("in").onclick=async function(){
+ $("err").textContent="";
+ try{
+  var r=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:$("em").value.trim(),password:$("pw").value})});
+  var d=await r.json();
+  if(!r.ok)throw new Error(d.msg||d.error_description||"Login gagal");
+  TOKEN=d.access_token;$("pw").value="";
+  $("login").hidden=true;$("app").hidden=false;$("who").textContent=d.user.email;load();
+ }catch(e){$("err").textContent=e.message}
+};
+$("out").onclick=function(){TOKEN=null;$("app").hidden=true;$("login").hidden=false;$("list").innerHTML=""};
+$("rf").onclick=load;$("flt").onchange=load;
+async function load(){
+ var q="/rest/v1/orders?select=*&order=created_at.desc&limit=100"+($("flt").value?"&status=eq."+$("flt").value:"");
+ var r=await fetch(SUPABASE_URL+q,{headers:hd()});
+ if(!r.ok){$("list").innerHTML="<div class='card'>Gagal memuat ("+r.status+"). Pastikan email ini ada di tabel admins.</div>";return}
+ var rows=await r.json();
+ if(!rows.length){$("list").innerHTML="<div class='card m'>Belum ada pesanan.</div>";return}
+ $("list").innerHTML=rows.map(function(o){
+  var opts=ST.map(function(s){return"<option"+(s===o.status?" selected":"")+">"+s+"</option>"}).join("");
+  return"<div class='card'><div class='row'><b>"+esc(o.game)+" · "+o.amount+"</b><b>"+rp(o.total)+"</b></div>"+
+  "<div>ID: <b>"+esc(o.game_user_id)+"</b>"+(o.zone?" ("+esc(o.zone)+")":"")+" · "+esc(o.payment_method)+"</div>"+
+  (o.contact?"<div>WA: "+esc(o.contact)+"</div>":"")+
+  "<div class='m'>"+esc(o.id)+"<br>"+new Date(o.created_at).toLocaleString("id-ID")+"</div>"+
+  "<select data-id='"+esc(o.id)+"'>"+opts+"</select></div>"}).join("");
+ Array.prototype.forEach.call($("list").querySelectorAll("select"),function(s){
+  s.onchange=async function(){
+   var r=await fetch(SUPABASE_URL+"/rest/v1/orders?id=eq."+s.dataset.id,{method:"PATCH",headers:hd(),body:JSON.stringify({status:s.value})});
+   s.style.borderColor=r.ok?"var(--ac)":"#ef4444";
+  }});
+}
+</script>
+</body>
+</html>
