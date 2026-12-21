@@ -92,13 +92,19 @@ function render(){
  $("sum").innerHTML=h;
  $("go").disabled=!(S.p&&S.y&&$("uid").value.trim().length>=4);
 }
+function why(e){
+ if(!e||!e.http)return"Tidak bisa terhubung ke Supabase. Cek URL project, koneksi internet, atau project sedang di-pause.";
+ if(e.http===404||e.code==="PGRST205"||e.code==="42P01")return"Tabel belum ada. Jalankan setup-lengkap.sql di Supabase SQL Editor.";
+ if(e.http===401||e.http===403||e.code==="42501")return"Akses ditolak. Cek kunci publishable/anon, lalu jalankan setup-lengkap.sql (bagian izin akses).";
+ return e.m||"Kesalahan tidak dikenal."}
 async function load(){
  try{
   var r=await Promise.all([fetch(SUPABASE_URL+"/rest/v1/products?select=*&active=eq.true&order=game,amount",{headers:H}),fetch(SUPABASE_URL+"/rest/v1/payment_methods?select=*&active=eq.true&order=name",{headers:H})]);
-  if(!r[0].ok||!r[1].ok)throw new Error("HTTP "+r[0].status);
+  for(var i=0;i<2;i++)if(!r[i].ok){var j={};try{j=await r[i].json()}catch(x){}throw{http:r[i].status,code:j.code||"",m:j.message||""}}
   P=await r[0].json();M=await r[1].json();
+  if(!P.length){$("games").textContent="Belum ada produk aktif. Tambahkan produk di tabel products.";render();return}
   S.g=games()[0]||null;render();
- }catch(e){$("games").textContent="Gagal memuat data. Cek konfigurasi Supabase.";console.error(e)}
+ }catch(e){$("games").innerHTML="<div style='grid-column:1/-1'>Gagal memuat data.<br><small style='color:var(--mut)'>"+esc(why(e))+(e&&e.http?" (HTTP "+e.http+(e.code?" · "+esc(e.code):"")+")":"")+"</small></div>";console.error(e)}
 }
 $("uid").oninput=render;
 $("go").onclick=async function(){
